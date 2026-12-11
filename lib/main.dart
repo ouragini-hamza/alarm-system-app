@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ const _green = Color(0xFF00D68F);
 const _red = Color(0xFFFF4D4F);
 const _orange = Color(0xFFFFB800);
 const _sms = MethodChannel('com.ouragini.alarm_system_app/sms');
+const _smsEvents = EventChannel('com.ouragini.alarm_system_app/sms_events');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -163,12 +165,40 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _busy = false;
   final _code = TextEditingController();
   final List<String> _history = [];
+  StreamSubscription<dynamic>? _smsSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadSettings();
+    _smsSubscription = _smsEvents.receiveBroadcastStream().listen(_onIncomingSms, onError: (Object error) {
+      if (mounted) setState(() => _lastReply = 'Réception SMS indisponible');
+    });
   }
+
+  @override
+  void dispose() {
+    _smsSubscription?.cancel();
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _onIncomingSms(dynamic event) {
+    if (event is! Map) return;
+    final sender = (event['number'] ?? '').toString();
+    final message = (event['message'] ?? '').toString().trim();
+    if (_number.isNotEmpty && _normalizeNumber(sender) != _normalizeNumber(_number)) return;
+    if (message.isEmpty) return;
+    setState(() {
+      _lastReply = message;
+      _history.insert(0, 'Reçu : $message');
+      if (message.contains('Detection ACTIVE') || message == 'OK : Detection ACTIVE') _status = 'ACTIVE';
+      if (message.contains('Detection DESACTIVEE') || message == 'OK : Detection DESACTIVEE') _status = 'DÉSACTIVÉE';
+      if (message.startsWith('SOLDE :') || message.startsWith('ALERTE SOLDE CRITIQUE')) _balance = message;
+    });
+  }
+
+  String _normalizeNumber(String value) => value.replaceAll(RegExp(r'[^0-9+]'), '').replaceFirst(RegExp(r'^\\+216'), '0');
 
   Future<void> _loadSettings() async {
     final p = await SharedPreferences.getInstance();
@@ -192,8 +222,8 @@ class _DashboardPageState extends State<DashboardPage> {
     if (_number.isEmpty) { await _configure(); if (_number.isEmpty) return; }
     setState(() => _busy = true);
     try {
-      final permission = await Permission.sms.request();
-      if (!permission.isGranted) throw PlatformException(code: 'permission_denied', message: 'Permission SMS refusée.');
+      final permissions = await [Permission.sms, Permission.phone].request();
+      if (permissions[Permission.sms]?.isGranted != true) throw PlatformException(code: 'permission_denied', message: 'Permission SMS refusée.');
       await _sms.invokeMethod('sendSms', {'number': _number, 'message': command, 'subscriptionId': int.tryParse(_sim) ?? -1});
       if (mounted) {
         setState(() => _history.insert(0, 'Envoyé : $command'));
