@@ -30,6 +30,9 @@ jobs:
       - name: Generate Android platform files
         run: flutter create . --platforms=android --project-name alarm_system_app --org com.ouragini
 
+      - name: Configure native SMS bridge
+        run: python3 tool/configure_android.py
+
       - name: Install dependencies
         run: flutter pub get
 
