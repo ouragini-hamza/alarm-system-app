@@ -198,7 +198,7 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  String _normalizeNumber(String value) => value.replaceAll(RegExp(r'[^0-9+]'), '').replaceFirst(RegExp(r'^\\+216'), '0');
+  String _normalizeNumber(String value) => value.replaceAll(RegExp(r'[^0-9+]'), '').replaceFirst(RegExp(r'^\+216'), '0');
 
   Future<void> _loadSettings() async {
     final p = await SharedPreferences.getInstance();
